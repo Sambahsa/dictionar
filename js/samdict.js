@@ -56,27 +56,43 @@ $(document).ready(function() {
 	loadDict(language, false);
 });
 
+function decodeCell(value) {
+	// Only unwrap complete TSV quotes. Keep malformed or partial quotes literal.
+	if(/^"(?:[^"]|"")*"$/.test(value))
+		return value.slice(1, -1).replace(/""/g, '"');
+	return value;
+}
+
+function parseDictionary(text) {
+	// Each physical line is an entry, even when a definition has a stray quote.
+	const rows = [];
+	for(const line of text.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)) {
+		if(!line.trim())
+			continue;
+		const [word, definition = ""] = line.split("\t", 2);
+		rows.push([decodeCell(word), decodeCell(definition)]);
+	}
+	return rows;
+}
+
 function loadDict(lang, history) {
 	language = lang;
-	Papa.parse("data/sam-" + language + ".tsv", {
-		download: true,
-		header: false,
-		skipEmptyLines: true,
-		complete: function(results) {
-			dictionary = results.data.slice(1);
+	$.get("data/sam-" + lang + ".tsv", function(text) {
+		if(lang !== language)
+			return;
+		dictionary = parseDictionary(text);
 
-			if(history)
-				pushHistory();
+		if(history)
+			pushHistory();
 
-			$(".natlang").text(languages[language][0]);
-			$(".natlang_lower").text(languages[language][1]);
-			$("#dictselector").val(language);
+		$(".natlang").text(languages[language][0]);
+		$(".natlang_lower").text(languages[language][1]);
+		$("#dictselector").val(language);
 
-			localStorage.setItem("sm_language", language);
+		localStorage.setItem("sm_language", language);
 
-			doSearch(false);
-		}
-	});
+		doSearch(false);
+	}, "text");
 }
 
 function pushHistory() {
