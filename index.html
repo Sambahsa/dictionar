@@ -42,7 +42,7 @@
 			
 		<input type="text" id="searchfield" autocomplete="off" value="">
 		<button onclick="doSearch(true)" id="searchbutton"><i class="fa-solid fa-magnifying-glass"></i></button>
-		<div id="info">Use asterisk (*) as wildcard character.</div>
+		<div id="info">Use * as a wildcard. Select a Sambahsa entry to see pronunciation and available conjugations.</div>
 		<input type="checkbox" id="highlight_term" checked><label for="highlight_term"> Highlight search term in results</label><br>
 		<input type="checkbox" id="search_sam" checked><label for="search_sam"> Search in Sambahsa</label>
 		<input type="checkbox" id="search_nat" checked><label for="search_nat"> Search in <span class="natlang_lower">English</span></label>
@@ -57,5 +57,42 @@
 			<tr><th colspan="2"><span class="natlang">English</span> &ShortRightArrow; Sambahsa</th></tr>
 			<tr><td></td><td></td></tr>
 		</table>
+
+		<dialog id="word_details" aria-labelledby="word_title">
+			<form method="dialog"><button aria-label="Close" autofocus>×</button></form>
+			<h2 id="word_title"></h2>
+			<dl aria-live="polite">
+				<dt>IPA</dt><dd id="ipa"></dd>
+				<dt>SPT</dt><dd id="spt"></dd>
+			</dl>
+			<small>Transcribed locally with the engine from <a href="https://hmslima.com.br/apps/SambahsaAPP/?section=transcriptor" target="_blank" rel="noopener">SambahsaAPP</a></small>
+			<details id="conjugations" hidden>
+				<summary>Conjugations</summary>
+				<p>Infinitive <b id="infinitive"></b></p>
+				<select id="tense" aria-label="Tense or mood">
+					<option>Present</option>
+					<option>Preterite</option>
+					<option>Future</option>
+					<option>Conditional</option>
+				</select>
+				<table aria-label="Verb forms">
+					<thead><tr><th>Person</th><th>Singular</th><th>Plural</th></tr></thead>
+					<tbody>
+						<tr><th scope="row">1st</th><td></td><td></td></tr>
+						<tr><th scope="row">2nd</th><td></td><td></td></tr>
+						<tr><th scope="row">3rd</th><td></td><td></td></tr>
+					</tbody>
+				</table>
+				<dl class="passive">
+					<dt>Past passive participle</dt><dd id="past_passive"></dd>
+				</dl>
+				<small>Forms above from <a href="https://hmslima.com.br/apps/SambahsaAPP/?section=conjugations" target="_blank" rel="noopener">SambahsaAPP</a></small>
+				<dl>
+					<dt>Present active participle</dt><dd id="present_active"></dd>
+					<dt>Past active participle</dt><dd id="past_active"></dd>
+				</dl>
+				<small>Active forms estimated by SamDict</small>
+			</details>
+		</dialog>
 	</body>
 </html>

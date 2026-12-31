@@ -11,13 +11,26 @@ $(document).ready(function() {
 	$("#searchfield").focus();
 	$("#searchfield").on("keypress", function(event) {
 		if(event.key === "Enter") {
-			event.preventDefault;
+			event.preventDefault();
 			$("#searchbutton").click();
 		}
 	});
 
-	$("body").on("keydown", function() {
-		$("#searchfield").focus();
+	const details = document.getElementById("word_details");
+	$(".results_table").on("click", ".headword", function() {
+		showWord(details, this.textContent.trim());
+	});
+	details.addEventListener("click", event => {
+		const rect = details.getBoundingClientRect();
+		if(event.target === details && (event.clientX < rect.left || event.clientX > rect.right ||
+			event.clientY < rect.top || event.clientY > rect.bottom))
+			details.close();
+	});
+
+	$("body").on("keydown", function(event) {
+		if(!details.open && event.target === document.body && event.key.length === 1 &&
+			!event.ctrlKey && !event.metaKey && !event.altKey)
+			$("#searchfield").focus();
 	});
 
 	$("#dictselector").on("change", function() {
@@ -157,7 +170,29 @@ function doSearch(history) {
 					});
 					entries.forEach(function(e) {
 						e.forEach(function(r) {
-							$(tables[i]).append("<tr><td>" + (highlight ? r[i].replace(re, "$1<b>$2</b>$3") : r[i]) + "</td><td>" + r[1-i] + "</td></tr>");
+
+							const row = document.createElement("tr");
+							for(const column of [i, 1-i]) {
+								const cell = row.insertCell();
+								let target = cell;
+								if(column === 0) {
+									target = document.createElement("button");
+									target.className = "headword";
+									target.setAttribute("aria-haspopup", "dialog");
+									cell.append(target);
+								}
+								const value = r[column];
+								const match = highlight && column === i && re.exec(value);
+								if(match) {
+									const start = match.index + match[1].length;
+									const bold = document.createElement("b");
+									bold.textContent = match[2];
+									target.append(value.slice(0, start), bold, value.slice(start + match[2].length));
+								} else {
+									target.textContent = value;
+								}
+							}
+							$(tables[i]).append(row);
 						});
 					});
 					$(tables[i]).show();
@@ -194,4 +229,126 @@ function hideQR() {
 	$("#qrcode").hide();
 	$("#logo").show();
 	qrcode.clear();
+}
+
+
+let conjugations;
+
+async function loadConjugations() {
+	const response = await fetch("data/conjugations.tsv");
+	if(!response.ok)
+		throw new Error("Conjugation data unavailable");
+	const verbs = new Map();
+	for(const line of (await response.text()).trim().split(/\r?\n/)) {
+		const [stem, infinitive, present, preterite, future, conditional, participle] = line.split("\t");
+		verbs.set(stem, { infinitive, forms: [present, preterite, future, conditional], participle });
+	}
+	return verbs;
+}
+
+// SPT capitalizes the stressed vowel. Compare through that vowel so
+// spelling changes after it don't matter. Skip unmarked or alternate readings.
+function stressedPrefix(spt) {
+	if(!/^[^A-ZÖË<\s/]*[AEIOUYÖË][^A-ZÖË<\s/]*$/.test(spt))
+		return null;
+	return spt.match(/^.*[AEIOUYÖË]/)[0];
+}
+
+function pastActiveEnding(stem, first, transcribe) {
+	const fallback = first.endsWith("m") || stem.endsWith("e") ? "vs" : "us";
+	if(!transcribe)
+		return fallback;
+
+	const stress = stressedPrefix(transcribe(stem).spt);
+	if(!stress)
+		return fallback;
+	const us = transcribe(stem + "us");
+	const vs = transcribe(stem + "vs");
+	const keepsUs = stressedPrefix(us.spt) === stress;
+	const keepsVs = stressedPrefix(vs.spt) === stress;
+	if(keepsUs === keepsVs)
+		return fallback;
+	if(keepsUs)
+		return "us";
+
+	// Avoid introducing four final consonants or a stop/fricative + vs.
+	// A liquid before vs (as in admahelvs) can still preserve stress.
+	const ipa = vs.ipa.replace(/<[^>]+>|[ːʷ\p{M}]/gu, "");
+	if(/[^aeiouɐɛəɪɔʊøœy]{2}vs$|[ptkbdgɡfszʃʒxvθð]vs$/u.test(ipa))
+		return "us";
+	return "vs";
+}
+
+function activeParticiples(headword, present, transcribe) {
+	// The irregular verbs have regular participles based on their dictionary stems.
+	if(["es", "hab", "woid"].includes(headword))
+		return { present: headword + "end", past: headword + "us" };
+
+	// The plural preserves the present stem (e.g. pressem -> preme(nt))
+	// and indicates whether the linking e belongs before -nd.
+	const [first, , , , , plural] = present.split(/,\s*/);
+	const stem = plural.replace(/e\(nt\)|nt$/, "");
+	const presentActive = plural.replace(/\(nt\)|nt$/, "nd");
+
+	const pastEnding = pastActiveEnding(stem, first, transcribe);
+	return { present: presentActive, past: stem + pastEnding };
+}
+
+async function showConjugations(word, engine) {
+	const panel = document.getElementById("conjugations");
+	panel.hidden = true;
+	panel.open = false;
+	const key = word.toLowerCase();
+	if(!/^[a-z]+$/.test(key))
+		return;
+	try {
+		conjugations ??= loadConjugations();
+		const [verbs, pronunciation] = await Promise.all([conjugations, engine.catch(() => null)]);
+		const verb = verbs.get(key);
+		if(!verb || $("#word_title").text() !== word)
+			return;
+
+		$("#infinitive").text(verb.infinitive);
+		const active = activeParticiples(key, verb.forms[0], pronunciation?.transcribe);
+		$("#present_active").text(active.present);
+		$("#past_active").text(active.past);
+		$("#past_passive").text(verb.participle);
+		const tense = document.getElementById("tense");
+		tense.selectedIndex = 0;
+		function renderForms() {
+			// Each source list gives three singular forms, then three plural.
+			const forms = verb.forms[tense.selectedIndex].split(/,\s*/);
+			panel.querySelectorAll("tbody tr").forEach((row, person) => {
+				row.cells[1].textContent = forms[person];
+				row.cells[2].textContent = forms[person + 3];
+			});
+		}
+		tense.onchange = renderForms;
+		renderForms();
+		panel.hidden = false;
+	} catch(error) {
+		conjugations = undefined;
+		console.error(error);
+	}
+}
+
+async function showWord(details, word) {
+	$("#word_title").text(word);
+	$("#ipa, #spt").text("…");
+	const engine = import("./pronunciation.js");
+	showConjugations(word, engine);
+	details.showModal();
+	try {
+		const { transcribe } = await engine;
+		if(!details.open || $("#word_title").text() !== word)
+			return;
+		const { ipa, spt } = transcribe(word);
+		// Only the local engine's formatting tags reach these fields.
+		$("#ipa").html(ipa || "Unavailable");
+		$("#spt").html(spt || "Unavailable");
+	} catch(error) {
+		if($("#word_title").text() === word)
+			$("#ipa, #spt").text("Unavailable");
+		console.error(error);
+	}
 }
